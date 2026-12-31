@@ -11,6 +11,12 @@ interface CustomUnitsContext {
   readonly currentUnitId: string;
 }
 
+/** A unit that can be selected from the units dropdown */
+interface UnitOption {
+  readonly unit: QuantityUnitInformation;
+  readonly label: string;
+}
+
 @Component({
   selector: 'app-ingredients',
   templateUrl: './ingredients.component.html',
@@ -29,18 +35,33 @@ export class IngredientsComponent {
     unit: unitsMeta,
     label: `${unitsMeta.name} (${unitsMeta.abbreviation})`,
   }));
-  customMapping = this.buildCustomMapping();
+  private customMappingSource?: Recipe;
+  private customMappingCache: UnitOption[] = [];
+
+  /**
+   * Custom units are defined per recipe, and the recipe is only known once the
+   * component's inputs are set. Build the list lazily instead of in a field
+   * initializer, which runs before the recipe is available. The result is cached
+   * so the option objects keep a stable identity across change detection passes.
+   */
+  get customMapping(): UnitOption[] {
+    if (this.customMappingSource !== this.recipe) {
+      this.customMappingSource = this.recipe;
+      this.customMappingCache = this.buildCustomMapping();
+    }
+    return this.customMappingCache;
+  }
 
   constructor(public dialog: MatDialog) {}
 
-  private buildCustomMapping() {
+  private buildCustomMapping(): UnitOption[] {
     if (this.recipe) {
       return this.recipe.customUnits.map((custom) => ({
         unit: custom,
         label: custom.name,
       }));
     } else {
-      return [];
+      return [] as UnitOption[];
     }
   }
 
@@ -84,7 +105,7 @@ export class IngredientsComponent {
           kind: UnitsKind.Arbitrary,
           conversionFactor: 1,
         });
-        this.customMapping = this.buildCustomMapping();
+        this.customMappingCache = this.buildCustomMapping();
         return id;
       }
     }

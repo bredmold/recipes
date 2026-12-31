@@ -9,7 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSelectModule } from '@angular/material/select';
 import { ReactiveFormsModule } from '@angular/forms';
-import { Recipe, RecipeAmount, RecipeIngredient, UnitsKind } from '../types/recipe';
+import { QuantityUnitInformation, Recipe, RecipeAmount, RecipeIngredient, UnitsKind } from '../types/recipe';
 import { MatDialogModule } from '@angular/material/dialog';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
@@ -217,5 +217,45 @@ describe('IngredientsComponent', () => {
 
     expect(component.recipe.customUnits).toHaveSize(1);
     expect(component.recipe.ingredients[0].recipeAmount.units).toEqual(component.recipe.customUnits[0].id);
+  });
+
+  describe('with custom units in the recipe', () => {
+    const pinch = new QuantityUnitInformation('custom-pinch', UnitsKind.Arbitrary, 'Pinch', 'pinch', 1);
+
+    beforeEach(() => {
+      component.recipe = new Recipe(
+        'test',
+        'desc',
+        [],
+        [new RecipeIngredient('salt', 'desc', new RecipeAmount(1, pinch.id))],
+        [pinch],
+      );
+      fixture.detectChanges();
+    });
+
+    it('should list the custom units of the recipe', async () => {
+      expect(component.customMapping.map((mapping) => mapping.unit.id)).toEqual([pinch.id]);
+
+      const select = await loader.getHarness(MatSelectHarness);
+      await select.open();
+
+      const optionTexts = await Promise.all((await select.getOptions()).map((option) => option.getText()));
+      expect(optionTexts).toContain('Pinch');
+    });
+
+    it('should display the custom unit of an ingredient', async () => {
+      const select = await loader.getHarness(MatSelectHarness);
+      expect(await select.getValueText()).toContain('Pinch');
+      expect(component.recipe?.ingredients[0].recipeAmount.units).toBe(pinch.id);
+    });
+
+    it('should update the custom units when the recipe changes', () => {
+      expect(component.customMapping).toHaveSize(1);
+
+      component.recipe = new Recipe('other', 'desc', [], [], []);
+      fixture.detectChanges();
+
+      expect(component.customMapping).toHaveSize(0);
+    });
   });
 });
