@@ -258,4 +258,92 @@ describe('IngredientsComponent', () => {
       expect(component.customMapping).toHaveSize(0);
     });
   });
+
+  describe('input validation', () => {
+    let ingredientId: string;
+
+    beforeEach(() => {
+      component.addIngredient(0);
+      fixture.detectChanges();
+      ingredientId = component.ingredients()[0].id;
+    });
+
+    function typeInto(elementId: string, value: string) {
+      const input = window.document.getElementById(elementId) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    it('should flag a new ingredient until it has a name', () => {
+      expect(component.ingredients()[0].name).toBe('');
+      expect(component.recipe?.hasErrors()).toBeTrue();
+      expect(window.document.querySelector('mat-error')?.textContent).toContain('Name is required');
+
+      typeInto(`ingredient-name-${ingredientId}`, 'salt');
+      expect(component.recipe?.hasErrors()).toBeFalse();
+      expect(window.document.querySelector('mat-error')).toBeNull();
+    });
+
+    it('should reject a zero or negative quantity', () => {
+      typeInto(`ingredient-name-${ingredientId}`, 'salt');
+      expect(component.recipe?.hasErrors()).toBeFalse();
+
+      typeInto(`volume-amount-${ingredientId}`, '-1');
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+      expect(window.document.querySelector('mat-error')?.textContent).toContain('Quantity must be greater than zero');
+
+      typeInto(`volume-amount-${ingredientId}`, '0');
+      expect(component.recipe?.hasErrors()).toBeTrue();
+
+      typeInto(`volume-amount-${ingredientId}`, '2.5');
+      expect(component.recipe?.hasErrors()).toBeFalse();
+      expect(component.ingredients()[0].recipeAmount.quantity).toBe(2.5);
+      expect(window.document.querySelector('mat-error')).toBeNull();
+    });
+
+    it('should reject an empty quantity', () => {
+      typeInto(`ingredient-name-${ingredientId}`, 'salt');
+      expect(window.document.querySelector('mat-error')).toBeNull();
+
+      typeInto(`volume-amount-${ingredientId}`, '');
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+      expect(window.document.querySelector('mat-error')?.textContent).toContain('Quantity must be greater than zero');
+    });
+
+    it('should reject a blank ingredient name', () => {
+      typeInto(`ingredient-name-${ingredientId}`, '   ');
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+      expect(window.document.querySelector('mat-error')?.textContent).toContain('Name is required');
+
+      typeInto(`ingredient-name-${ingredientId}`, 'salt');
+      expect(component.recipe?.hasErrors()).toBeFalse();
+      expect(component.ingredients()[0].name).toBe('salt');
+      expect(window.document.querySelector('mat-error')).toBeNull();
+    });
+
+    it('should forget the errors of a removed ingredient', () => {
+      typeInto(`ingredient-name-${ingredientId}`, '');
+      expect(component.recipe?.hasErrors()).toBeTrue();
+
+      component.removeIngredient(ingredientId);
+      expect(component.recipe?.hasErrors()).toBeFalse();
+    });
+
+    it('should flag an invalid quantity that was loaded with the recipe', () => {
+      component.recipe = new Recipe(
+        'test',
+        'desc',
+        [],
+        [new RecipeIngredient('salt', '', new RecipeAmount(0, 'us-volume-tsp'))],
+        [],
+      );
+      fixture.detectChanges();
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+    });
+  });
 });

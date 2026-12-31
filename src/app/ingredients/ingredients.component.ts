@@ -4,6 +4,8 @@ import { QuantityUnitInformation, Recipe, RecipeAmount, RecipeIngredient, UnitsK
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatOptionSelectionChange } from '@angular/material/core';
 import { CdkDragDrop, moveItemInArray } from '@angular/cdk/drag-drop';
+import { FormControl } from '@angular/forms';
+import { alwaysErrorStateMatcher, notBlank, positiveQuantity } from '../recipe-editor/editor-validators';
 
 interface CustomUnitsContext {
   readonly component: IngredientsComponent;
@@ -25,6 +27,9 @@ interface UnitOption {
 })
 export class IngredientsComponent {
   @Input() recipe?: Recipe;
+
+  private static readonly QUANTITY_ERROR_PREFIX = 'ingredient-quantity-';
+  private static readonly NAME_ERROR_PREFIX = 'ingredient-name-';
 
   private static readonly TSP_UNIT = QuantityUnitInformation.byId('us-volume-tsp') as QuantityUnitInformation;
   readonly usVolumeMapping = QuantityUnitInformation.byKind(UnitsKind.UsVolume).map((unitsMeta) => ({
@@ -53,6 +58,84 @@ export class IngredientsComponent {
   }
 
   constructor(public dialog: MatDialog) {}
+
+  /** Show validation errors as soon as a field is invalid, see `alwaysErrorStateMatcher` */
+  readonly editorErrorState = alwaysErrorStateMatcher;
+
+  private readonly quantityControls = new Map<string, FormControl<number | null>>();
+  private readonly nameControls = new Map<string, FormControl<string | null>>();
+
+  /**
+   * The form control for an ingredient's quantity. The control is shared between
+   * change detection passes, and updates the recipe as well as the recipe's error
+   * state (which disables saving) whenever the quantity changes.
+   */
+  quantityControl(ingredient: RecipeIngredient): FormControl<number | null> {
+    return this.controlFor(
+      this.quantityControls,
+      ingredient,
+      IngredientsComponent.QUANTITY_ERROR_PREFIX,
+      () => new FormControl<number | null>(ingredient.recipeAmount.quantity, positiveQuantity),
+      (quantity) => {
+        if (quantity !== null) ingredient.recipeAmount.quantity = quantity;
+      },
+    );
+  }
+
+  /** The form control for an ingredient's name, see `quantityControl` */
+  nameControl(ingredient: RecipeIngredient): FormControl<string | null> {
+    return this.controlFor(
+      this.nameControls,
+      ingredient,
+      IngredientsComponent.NAME_ERROR_PREFIX,
+      () => new FormControl<string | null>(ingredient.name, notBlank),
+      (name) => {
+        ingredient.name = name ?? '';
+      },
+    );
+  }
+
+  private controlFor<T>(
+    cache: Map<string, FormControl<T>>,
+    ingredient: RecipeIngredient,
+    errorPrefix: string,
+    create: () => FormControl<T>,
+    applyValue: (value: T) => void,
+  ): FormControl<T> {
+    let control = cache.get(ingredient.id);
+    if (!control) {
+      const errorKey = errorPrefix + ingredient.id;
+      const created = create();
+      created.updateValueAndValidity({ emitEvent: false });
+      created.valueChanges.subscribe((value) => {
+        applyValue(value);
+        this.syncRecipeError(errorKey, created);
+      });
+      cache.set(ingredient.id, created);
+      this.syncRecipeError(errorKey, created);
+      return created;
+    }
+    return control;
+  }
+
+  /** An invalid ingredient makes the whole recipe invalid, which disables saving */
+  private syncRecipeError(errorKey: string, control: FormControl<unknown>) {
+    if (!this.recipe) return;
+    if (control.invalid) {
+      this.recipe.registerError(errorKey);
+    } else {
+      this.recipe.clearError(errorKey);
+    }
+  }
+
+  private forgetIngredient(ingredientId: string) {
+    this.quantityControls.delete(ingredientId);
+    this.nameControls.delete(ingredientId);
+    if (this.recipe) {
+      this.recipe.clearError(IngredientsComponent.QUANTITY_ERROR_PREFIX + ingredientId);
+      this.recipe.clearError(IngredientsComponent.NAME_ERROR_PREFIX + ingredientId);
+    }
+  }
 
   private buildCustomMapping(): UnitOption[] {
     if (this.recipe) {
@@ -120,6 +203,7 @@ export class IngredientsComponent {
   removeIngredient(ingredientId: string) {
     if (this.recipe) {
       this.recipe.ingredients = this.recipe.ingredients.filter((i) => i.id != ingredientId);
+      this.forgetIngredient(ingredientId);
     } else {
       console.warn('No active recipe');
     }
@@ -146,33 +230,6 @@ export class IngredientsComponent {
       this.recipe.ingredients.splice(idx, 0, IngredientsComponent.newIngredient());
     } else {
       console.warn('No active recipe');
-    }
-  }
-
-  volumeAmount(ingredientId: string, event: Event) {
-    if (this.recipe) {
-      const inputElement: HTMLInputElement = event.target as HTMLInputElement;
-      const value: number = parseFloat(inputElement.value);
-
-      const ingredient = this.recipe.ingredients.find((i) => i.id === ingredientId);
-      if (ingredient) {
-        ingredient.recipeAmount.quantity = value;
-      } else {
-        console.error(`Unable to find ingredient by ID: ${ingredientId}`);
-      }
-    }
-  }
-
-  ingredientName(ingredientId: string, event: Event) {
-    if (this.recipe) {
-      const inputElement: HTMLInputElement = event.target as HTMLInputElement;
-
-      const ingredient = this.recipe.ingredients.find((i) => i.id === ingredientId);
-      if (ingredient) {
-        ingredient.name = inputElement.value;
-      } else {
-        console.error(`Unable to find ingredient by ID: ${ingredientId}`);
-      }
     }
   }
 }

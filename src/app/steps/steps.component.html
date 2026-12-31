@@ -11,10 +11,12 @@
             matInput
             placeholder="Description"
             [id]="'step-description-' + step.id"
-            (input)="stepDescription(step.id, $event)"
-            [value]="step.description"
-            required="true"
+            [formControl]="descriptionControl(step)"
+            [errorStateMatcher]="editorErrorState"
           ></textarea>
+          @if (descriptionControl(step).hasError('blank')) {
+            <mat-error>Description is required</mat-error>
+          }
         </mat-form-field>
       </div>
       <div class="step-decorations">
