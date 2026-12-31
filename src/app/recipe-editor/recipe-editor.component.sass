@@ -1,8 +1,29 @@
 .recipe-main
   padding: 10px
+  height: 100%
+  box-sizing: border-box
+  display: flex
+  flex-direction: column
 
   .recipe-header
     margin: 0
+    flex: none
+
+  // Fill the remaining height of the editor, and let the active tab's content
+  // scroll inside it instead of clipping at the bottom of the screen.
+  .recipe-tabs
+    flex: 1 1 auto
+    min-height: 0
+    display: flex
+    flex-direction: column
+
+    mat-tab-group
+      flex: 1 1 auto
+      min-height: 0
+
+      ::ng-deep .mat-mdc-tab-body-container
+        flex: 1 1 auto
+        min-height: 0
 
 .recipe-description
   width: 95%

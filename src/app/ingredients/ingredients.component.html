@@ -12,9 +12,12 @@
           matInput
           type="number"
           [id]="'volume-amount-' + ingredient.id"
-          [value]="ingredient.recipeAmount.quantity"
-          (input)="volumeAmount(ingredient.id, $event)"
+          [formControl]="quantityControl(ingredient)"
+          [errorStateMatcher]="editorErrorState"
           />
+        @if (quantityControl(ingredient).hasError('positive')) {
+          <mat-error>Quantity must be greater than zero</mat-error>
+        }
       </mat-form-field>
       <mat-form-field>
         <mat-label>Volume Unit</mat-label>
@@ -51,10 +54,12 @@
           matInput
           class="ingredient-name"
           [id]="'ingredient-name-' + ingredient.id"
-          (input)="ingredientName(ingredient.id, $event)"
-          [value]="ingredient.name"
-          required
+          [formControl]="nameControl(ingredient)"
+          [errorStateMatcher]="editorErrorState"
           />
+        @if (nameControl(ingredient).hasError('blank')) {
+          <mat-error>Name is required</mat-error>
+        }
       </mat-form-field>
       <span class="remove-button" (click)="removeIngredient(ingredient.id)">
         <span matTooltip="Remove Ingredient">-</span>

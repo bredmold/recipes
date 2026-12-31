@@ -13,7 +13,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSelectModule } from '@angular/material/select';
 import { ReactiveFormsModule } from '@angular/forms';
-import { Recipe, RecipeAmount, RecipeIngredient } from '../types/recipe';
+import { Recipe, RecipeAmount, RecipeIngredient, RecipeStep } from '../types/recipe';
 import { MatSelectHarness } from '@angular/material/select/testing';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
@@ -186,5 +186,56 @@ describe('StepsComponent', () => {
     await previewButtonHarness.click();
 
     expect(nativeElement.querySelector('.preview')).toBeFalsy();
+  });
+
+  describe('input validation', () => {
+    let stepId: string;
+
+    beforeEach(() => {
+      component.addStep(0);
+      fixture.detectChanges();
+      stepId = component.steps()[0].id;
+    });
+
+    function typeInto(elementId: string, value: string) {
+      const input = window.document.getElementById(elementId) as HTMLTextAreaElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    it('should accept a step description', () => {
+      typeInto(`step-description-${stepId}`, 'Mix well');
+
+      expect(component.recipe?.hasErrors()).toBeFalse();
+      expect(window.document.querySelector('mat-error')).toBeNull();
+    });
+
+    it('should reject a blank step description', () => {
+      typeInto(`step-description-${stepId}`, '   ');
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+      expect(window.document.querySelector('mat-error')?.textContent).toContain('Description is required');
+
+      typeInto(`step-description-${stepId}`, 'Mix well');
+      expect(component.recipe?.hasErrors()).toBeFalse();
+      expect(component.steps()[0].description).toBe('Mix well');
+      expect(window.document.querySelector('mat-error')).toBeNull();
+    });
+
+    it('should flag an empty description that was loaded with the recipe', () => {
+      component.recipe = new Recipe('title', 'desc', [new RecipeStep('', [])], [], []);
+      fixture.detectChanges();
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+    });
+
+    it('should forget the errors of a removed step', () => {
+      typeInto(`step-description-${stepId}`, '');
+      expect(component.recipe?.hasErrors()).toBeTrue();
+
+      component.removeStep(stepId);
+      expect(component.recipe?.hasErrors()).toBeFalse();
+    });
   });
 });

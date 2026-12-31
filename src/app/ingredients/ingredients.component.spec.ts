@@ -9,7 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSelectModule } from '@angular/material/select';
 import { ReactiveFormsModule } from '@angular/forms';
-import { Recipe, RecipeAmount, RecipeIngredient, UnitsKind } from '../types/recipe';
+import { QuantityUnitInformation, Recipe, RecipeAmount, RecipeIngredient, UnitsKind } from '../types/recipe';
 import { MatDialogModule } from '@angular/material/dialog';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
@@ -217,5 +217,133 @@ describe('IngredientsComponent', () => {
 
     expect(component.recipe.customUnits).toHaveSize(1);
     expect(component.recipe.ingredients[0].recipeAmount.units).toEqual(component.recipe.customUnits[0].id);
+  });
+
+  describe('with custom units in the recipe', () => {
+    const pinch = new QuantityUnitInformation('custom-pinch', UnitsKind.Arbitrary, 'Pinch', 'pinch', 1);
+
+    beforeEach(() => {
+      component.recipe = new Recipe(
+        'test',
+        'desc',
+        [],
+        [new RecipeIngredient('salt', 'desc', new RecipeAmount(1, pinch.id))],
+        [pinch],
+      );
+      fixture.detectChanges();
+    });
+
+    it('should list the custom units of the recipe', async () => {
+      expect(component.customMapping.map((mapping) => mapping.unit.id)).toEqual([pinch.id]);
+
+      const select = await loader.getHarness(MatSelectHarness);
+      await select.open();
+
+      const optionTexts = await Promise.all((await select.getOptions()).map((option) => option.getText()));
+      expect(optionTexts).toContain('Pinch');
+    });
+
+    it('should display the custom unit of an ingredient', async () => {
+      const select = await loader.getHarness(MatSelectHarness);
+      expect(await select.getValueText()).toContain('Pinch');
+      expect(component.recipe?.ingredients[0].recipeAmount.units).toBe(pinch.id);
+    });
+
+    it('should update the custom units when the recipe changes', () => {
+      expect(component.customMapping).toHaveSize(1);
+
+      component.recipe = new Recipe('other', 'desc', [], [], []);
+      fixture.detectChanges();
+
+      expect(component.customMapping).toHaveSize(0);
+    });
+  });
+
+  describe('input validation', () => {
+    let ingredientId: string;
+
+    beforeEach(() => {
+      component.addIngredient(0);
+      fixture.detectChanges();
+      ingredientId = component.ingredients()[0].id;
+    });
+
+    function typeInto(elementId: string, value: string) {
+      const input = window.document.getElementById(elementId) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    it('should flag a new ingredient until it has a name', () => {
+      expect(component.ingredients()[0].name).toBe('');
+      expect(component.recipe?.hasErrors()).toBeTrue();
+      expect(window.document.querySelector('mat-error')?.textContent).toContain('Name is required');
+
+      typeInto(`ingredient-name-${ingredientId}`, 'salt');
+      expect(component.recipe?.hasErrors()).toBeFalse();
+      expect(window.document.querySelector('mat-error')).toBeNull();
+    });
+
+    it('should reject a zero or negative quantity', () => {
+      typeInto(`ingredient-name-${ingredientId}`, 'salt');
+      expect(component.recipe?.hasErrors()).toBeFalse();
+
+      typeInto(`volume-amount-${ingredientId}`, '-1');
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+      expect(window.document.querySelector('mat-error')?.textContent).toContain('Quantity must be greater than zero');
+
+      typeInto(`volume-amount-${ingredientId}`, '0');
+      expect(component.recipe?.hasErrors()).toBeTrue();
+
+      typeInto(`volume-amount-${ingredientId}`, '2.5');
+      expect(component.recipe?.hasErrors()).toBeFalse();
+      expect(component.ingredients()[0].recipeAmount.quantity).toBe(2.5);
+      expect(window.document.querySelector('mat-error')).toBeNull();
+    });
+
+    it('should reject an empty quantity', () => {
+      typeInto(`ingredient-name-${ingredientId}`, 'salt');
+      expect(window.document.querySelector('mat-error')).toBeNull();
+
+      typeInto(`volume-amount-${ingredientId}`, '');
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+      expect(window.document.querySelector('mat-error')?.textContent).toContain('Quantity must be greater than zero');
+    });
+
+    it('should reject a blank ingredient name', () => {
+      typeInto(`ingredient-name-${ingredientId}`, '   ');
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+      expect(window.document.querySelector('mat-error')?.textContent).toContain('Name is required');
+
+      typeInto(`ingredient-name-${ingredientId}`, 'salt');
+      expect(component.recipe?.hasErrors()).toBeFalse();
+      expect(component.ingredients()[0].name).toBe('salt');
+      expect(window.document.querySelector('mat-error')).toBeNull();
+    });
+
+    it('should forget the errors of a removed ingredient', () => {
+      typeInto(`ingredient-name-${ingredientId}`, '');
+      expect(component.recipe?.hasErrors()).toBeTrue();
+
+      component.removeIngredient(ingredientId);
+      expect(component.recipe?.hasErrors()).toBeFalse();
+    });
+
+    it('should flag an invalid quantity that was loaded with the recipe', () => {
+      component.recipe = new Recipe(
+        'test',
+        'desc',
+        [],
+        [new RecipeIngredient('salt', '', new RecipeAmount(0, 'us-volume-tsp'))],
+        [],
+      );
+      fixture.detectChanges();
+
+      expect(component.recipe?.hasErrors()).toBeTrue();
+    });
   });
 });
