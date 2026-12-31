@@ -17,7 +17,7 @@ import { IngredientsComponent } from '../ingredients/ingredients.component';
 import { ActivatedRoute } from '@angular/router';
 import { RecipeService } from '../services/recipe.service';
 import { ActivatedRouteStub } from '../../testing/activated-route-stub';
-import { Recipe } from '../types/recipe';
+import { Recipe, RecipeAmount, RecipeIngredient } from '../types/recipe';
 import { MatDialogModule } from '@angular/material/dialog';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
@@ -187,5 +187,58 @@ describe('RecipeEditorComponent', () => {
     await textAreaHarness.setValue('description');
 
     expect(component.recipe?.description).toEqual('description');
+  });
+
+  describe('layout', () => {
+    const HOST_HEIGHT = 500;
+
+    beforeEach(async () => {
+      await fixture.whenStable();
+
+      const host = fixture.nativeElement as HTMLElement;
+      host.style.display = 'block';
+      host.style.height = `${HOST_HEIGHT}px`;
+
+      component.recipe = new Recipe(
+        'title',
+        'desc',
+        [],
+        Array.from({ length: 40 }, () => new RecipeIngredient('salt', '', new RecipeAmount(1, 'us-volume-tsp'))),
+        [],
+      );
+      fixture.detectChanges();
+
+      const tabGroup = await loader.getHarness(MatTabGroupHarness);
+      await tabGroup.selectTab({ label: 'Ingredients' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+    });
+
+    function heights() {
+      const host = fixture.nativeElement as HTMLElement;
+      const main = host.querySelector('.recipe-main') as HTMLElement;
+      const list = host.querySelector('.ingredient-list') as HTMLElement;
+      const scroller = list.closest('.mat-mdc-tab-body-content') as HTMLElement;
+      return {
+        host: host.clientHeight,
+        mainHeight: main.clientHeight,
+        listHeight: list.clientHeight,
+        scrollHeight: scroller.scrollHeight,
+        visibleHeight: scroller.clientHeight,
+      };
+    }
+
+    it('should use the full available height', () => {
+      expect(heights().mainHeight).toBe(HOST_HEIGHT);
+    });
+
+    it('should scroll long ingredient lists inside the available height', () => {
+      const { mainHeight, listHeight, scrollHeight, visibleHeight } = heights();
+
+      expect(listHeight).toBeGreaterThan(visibleHeight);
+      expect(scrollHeight).toBeGreaterThan(visibleHeight);
+      expect(visibleHeight).toBeLessThan(mainHeight);
+      expect(visibleHeight).toBeGreaterThan(0);
+    });
   });
 });
